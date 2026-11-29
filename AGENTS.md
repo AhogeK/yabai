@@ -377,6 +377,7 @@ git checkout ai-base
 - 显示器跟随只允许出现在 `application_front_switched` 路径：`window_focused` 在切换显示器后会收到另一块屏幕上同 App 窗口的重上报，跟着走会来回切（实测两块屏约 2 次/秒）；点击或同 App 窗口切换本身已激活所属显示器，不需要脚本代劳。
 - 系统升级后首次登录的 1–2 分钟内不要判定 yabai / SA 失效：daemon 可能刚启动且会话仍在恢复（日志出现 `XPC_ERROR_CONNECTION_INTERRUPTED`），事件源不可靠；用 `yabai -m query --windows | jq length` 判断是否真的在工作，不要以热键是否响应为准。
 - 原生全屏窗口（`is-native-fullscreen=true`，如 chiaki）只能 `yabai -m space --focus <space>`：`window --focus <id>` 会报 `could not locate window`。fast landing 脚本必须读该字段并走 Space；重复事件先比对当前 Space 再记 `skip-fullscreen-active`。判据是 `query --windows` 的字段，不是“看起来像不像全屏”。
+- `application_front_switched` 一次切换会连发多个事件（实测一次 `activate` 产生 5 个 pid，仅 1 个真 frontmost），重激活也会发：消费脚本必须用 `lsappinfo front` 核对 frontmost、用 `YABAI_RECENT_PROCESS_ID` 跳过重激活。不要在脚本层做 `display --focus` 或禁止切走全屏显示器——实测分别会把另一显示器的菜单栏抢过来、挡住 Cmd+Tab（7.2.46 均已回退）；显示器与 Space 的切换由 macOS 在 App 激活时自己完成。
 
 ### R23: 运行时配置不得阻塞事件循环（Enforced）
 

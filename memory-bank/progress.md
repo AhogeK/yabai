@@ -1,5 +1,13 @@
 # Progress - yabai
 
+## Current Phase: 7.2.46 — 全屏 Space 被噪声落位顶掉（2026-11-29，已发布）
+- **现象**：显示器 1 放原生全屏，点击显示器 2 顶部菜单栏后，显示器 1 的全屏 Space 被切走、落到别的桌面。日志形态：全屏 `space=2 land-ok` 后 1 秒出现 `wid=193 space=3 land-ok`。
+- **根因**：`application_front_switched` 一次切换会连发多个事件。探针实测一次 `activate` 产生 5 个 pid 的事件（702 / 83458 / 85696 / 717 / 738），只有 1 个是真正的 frontmost；脚本对每个事件都落位，噪声事件把显示器从原生全屏 Space 拉走。
+- **修复**：脚本先按 `YABAI_RECENT_PROCESS_ID` 跳过重激活（`skip-reactivating`），再用 `lsappinfo` 核对 frontmost（约 9ms，不符记 `skip-not-front`）；并移除 `display --focus`——实测 macOS 在 App 激活时已自行聚焦其显示器，旧逻辑会把另一显示器菜单栏抢过来；日志加 `pid=` / `display=`。
+- **回退**：`skip-fullscreen-hold`（显示器正显示全屏 Space 时不切走）实测挡住 Cmd+Tab 切到同显示器其他 Space 的 App，已移除。
+- **验证**：脚本测试 35/35；合成 Cmd+Tab 连按 8 次在 space 1/2 之间正常往返（每次 `land-ok`）；从显示器 1 激活显示器 3 的 Chrome，macOS 自行把焦点移到显示器 3（脚本仅 `skip-visible`）；用户实测确认菜单栏点击不再抢焦点（2026-11-29）。
+- **发布**：ai-base `295b152`（功能）/ `9385f37`（文档）/ `9ef146c`（版本）/ `8c16e75`（man）+ AI 单独提交；dev `b1425ee` / `71c6b3c` / `606b2d0` / `8ffaadb`；master `54650ad` / `a239f7e` / `664ef7d` / `1f819d6`；三支已推送。
+
 ## Current Phase: 7.2.45 — 原生全屏落位（2026-11-27，已发布）
 - **现象**：Cmd+Tab 切不到 chiaki（全屏应用），停在原桌面；其他 App 正常。
 - **根因**：chiaki 窗口 `is-native-fullscreen=true`，位于自己的 Space；`yabai -m window --focus 20178` 直接报 `could not locate window`，脚本记 `land-failed`。daemon 与权限无问题。
@@ -21,17 +29,7 @@
 - **待验证**：真实 opt+shift+n 流程（含 destroy_empty_spaces 步骤）。
 - **发布**：ai-base `bf5e3bb`（功能）/ `c8a18c1`（版本）；dev `97fff35` / `811067d`；master `6f45d08` / `d843b5c`；三支已推送。
 
-## Current Phase: 7.2.42 — 脚本 + 双 signal（2026-11-06，已发布）
-- **内容**：fast landing 从 C 退回脚本 `examples/app_fast_land.sh`；双 signal + 单飞锁；重复事件 94→40ms，锁 600ms + owner pid，日志全路径轮转。
-- **验证**：`tests/script/fast_land_test.sh` 21/21；`make` 0 warning；`make -C tests all` 6/6；手动分支矩阵全过。
-- **审查后修正**：删除“已聚焦且可见即退出”分支（实测切换显示器后存在约 0.4s 的焦点归属滞后，会吞掉 display 跟随）。
-- **待验证**：真实 Cmd+Tab 按键。详见 `activeContext.md`。
-- **发布**：ai-base `0d8cce3`（功能）/ `b4da019`（文档）/ `81af1ca`（版本）/ `ea8b2b5`（AI）；dev `117f66d` / `6a29a57` / `9c960da` / `7cca140`；master `c4c1cbe` / `ec6482b` / `f08520e` / `26d5019`。
-- **顺带修复**：`7.2.21` 的 CHANGELOG 条目原本只在 ai-base（`9088d9c`），已用 `7cca140` / `26d5019` 补齐，三支 CHANGELOG 一致。
-
-## Phase: Cmd+Tab 回归回退（2026-11-01）
-- **根因**：C `--fast-focus-window` 只认 signal wid / AX 焦点窗口；`application_front_switched` 在 AX 解析失败时不发 `window_focused`；auto-swoosh 已关 → 无路径切 desktop。
-- **处置**：源码逻辑回 7.2.41，改由脚本承担；推翻 Phase 68/69 的“C 为唯一落位实现”。
+- Phase 7.2.42（脚本 + 双 signal）与 Cmd+Tab 回归回退已归档：见 `archive/progress-2026-11.md`。
 
 ## Current Phase: 7.2.41 off recovery (2026-11-01)
 
@@ -86,8 +84,8 @@
 
 | File | Lines | Limit |
 |---|---:|---:|
-| activeContext.md | 70 | 150 |
-| progress.md | 90 | 100 |
-| systemPatterns.md | 63 | 80 |
-| techContext.md | 73 | 80 |
+| activeContext.md | 69 | 150 |
+| progress.md | 91 | 100 |
+| systemPatterns.md | 65 | 80 |
+| techContext.md | 79 | 80 |
 | projectbrief.md | 22 | 50 |

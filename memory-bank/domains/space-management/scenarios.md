@@ -129,3 +129,16 @@ E [com.apple.windowmanagement:login] No visible space found for display: 37D8832
 3. 排障时先看窗口的 `is-native-fullscreen` 字段，不要凭“看起来不像全屏”判断。
 
 **验证（2026-11-27）**：chiaki 10775 / wid 20178 / space 3；修复前 `window --focus 20178` rc=1 且落位失败，修复后 `space --focus 3` 落入并 `front=chiaki`，重复事件两次均 `skip-fullscreen-active`。
+
+## S15. 全屏显示器被其他显示器的输入顶掉（macOS 27.2，已验证）
+
+**判断**：显示器 A 显示原生全屏 Space，用户在显示器 B 点击顶部菜单栏；日志出现全屏 Space `land-ok` 后紧跟另一个桌面 Space 的 `land-ok`，显示器 A 的全屏消失。
+
+**根因**：`application_front_switched` 一次切换连发多个事件（实测一次 `activate` 产生 5 个 pid 的事件），只有 1 个真 frontmost；脚本对噪声事件也落位，把 A 的 Space 切走。
+
+**动作**：
+1. 脚本先按 `YABAI_RECENT_PROCESS_ID` 跳过重激活（`skip-reactivating`），再用 `lsappinfo` 核对 frontmost（不符记 `skip-not-front`）；
+2. 不要在脚本层补显示器焦点：`display --focus` 会把另一显示器的菜单栏抢过来，`skip-fullscreen-hold` 会挡住 Cmd+Tab——两者均已回退；
+3. 可见窗口一律 `skip-visible`，隐藏窗口才 `window --focus`；日志带 `pid=` 与 `display=`。
+
+**验证（2026-11-29）**：合成 Cmd+Tab 连按 8 次在 space 1/2 之间正常往返；从显示器 1 激活显示器 3 的 Chrome，macOS 自行把焦点移到显示器 3（脚本仅 `skip-visible`）；脚本测试 35/35。

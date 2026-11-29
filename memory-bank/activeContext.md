@@ -1,10 +1,10 @@
 # Active Context - yabai
 
-## 当前工作焦点（2026-11-27）
+## 当前工作焦点（2026-11-29）
 
 - **7.2.42：普通 Cmd+Tab 回归已修复，fast landing 回到脚本实现**。C 版 `--fast-focus-window` 只认 signal wid / AX 焦点窗口；`application_front_switched` 在 AX 解析失败时不发 `window_focused`；叠加 `fast_window_switch on` 关掉 auto-swoosh → 没有任何路径切 desktop。源码逻辑回 7.2.41，版本 bump 到 7.2.42。
 - **当前实现**：`examples/app_fast_land.sh` 与 `~/.config/yabai/app_fast_land.sh`（同一文件，逐字节一致）；只注册 `application_front_switched`（pid）；目标解析 has-focus → first standard → first window。
-- **判定顺序**：最小化 → deminimize + 落位；可见且同 display → `skip-visible`；可见但异 display → `display --focus`；隐藏 → `window --focus`；**原生全屏 → `space --focus`**（`window --focus` 对全屏窗口报 `could not locate window`），该 Space 已是当前则 `skip-fullscreen-active`。
+- **判定顺序**：先淘汰非真实切换（`skip-reactivating` / `skip-not-front`）；最小化 → deminimize + 落位；可见 → `skip-visible`（系统已自行聚焦其显示器，不再 `display --focus`）；隐藏 → `window --focus`；**原生全屏 → `space --focus`**（该 Space 已是当前则 `skip-fullscreen-active`）。
 - **早退已移除（2026-11-06 实验）**：曾用“已聚焦且可见”提前退出省一次查询；实测切换显示器后约 0.4s 内 daemon 仍把旧显示器窗口报为焦点（6 次采样 1 次不一致，稳定态 6/6 一致），会吞掉 display 跟随，故删除该分支，代价约 +13ms。
 - **7.2.43 过渡方案（已被 7.2.44 取代）**：曾用「`src=wid` 且同一 pid、不同 wid、落位后 1 秒内」的 `skip-app-reassert` 过滤挡住来回落焦（IntelliJ 两 Space 约 4 次/秒）；7.2.44 起 `window_focused` 完全不动作，该过滤、状态文件与 `src=` 字段都已删除。
 - **7.2.43 已发布**：ai-base `bf5e3bb`（功能）/ `c8a18c1`（版本）；dev `97fff35` / `811067d`；master `6f45d08` / `d843b5c`；三支已推送且与 origin 一致。
@@ -14,7 +14,8 @@
 - **开销实测**：重复事件 wid 40ms、pid 48ms（原 94/60ms）；落位 130–140ms。
 - **待验证**：修复后真实 Cmd+Tab 切 chiaki（需用户按键复测）、真实同 App IDEA 点击。
 - **7.2.45：原生全屏目标只能 `space --focus`（2026-11-27，已发布）**：chiaki 全屏窗口 `is-native-fullscreen=true` 位于独立 Space，`window --focus <id>` 报 `could not locate window`（脚本因此 `land-failed`，Cmd+Tab 切不过去）。目标为全屏时改 `yabai -m space --focus <space>`，该 Space 已是当前则记 `skip-fullscreen-active`。实机：space 3 + front=chiaki，重复触发均 skip。ai-base `0c177e6`（功能）/ `cac8d57`（文档）/ `a1197bf`（版本）/ `d7099ca`（man）；dev `6b552a5` / `f618ce2` / `9ef6969` / `5f72c7b`；master `81045dd` / `9dac429` / `171a7d7` / `3b3d42e`；三支已推送。
-- **机器状态**：`~/.local/bin/yabai` 为 7.2.43，源码 7.2.45；7.2.44/7.2.45 无 C 改动，修复全在脚本，无需 `make deploy`。
+- **7.2.46：只对真实切换动作（2026-11-29，已发布）**：`application_front_switched` 会为瞬时激活与重激活发事件（实测一次 `activate` 5 个 pid，仅 1 个真 frontmost）；脚本先按 `YABAI_RECENT_PROCESS_ID` 跳过重激活，再用 `lsappinfo` 核对 frontmost（约 9ms）；**移除 `display --focus`**（实测 macOS 在 App 激活时已自行把焦点移到其显示器，旧逻辑会把另一显示器的菜单栏抢过来）。日志带 `pid=` / `display=`。曾加的 `skip-fullscreen-hold` 会挡住 Cmd+Tab，已回退。ai-base `295b152`（功能）/ `9385f37`（文档）/ `9ef146c`（版本）/ `8c16e75`（man）+ AI；dev `b1425ee` / `71c6b3c` / `606b2d0` / `8ffaadb`；master `54650ad` / `a239f7e` / `664ef7d` / `1f819d6`。
+- **机器状态**：`~/.local/bin/yabai` 为 7.2.43，源码 7.2.46；7.2.44/7.2.45 无 C 改动、7.2.46 只动版本宏，修复全在脚本，无需 `make deploy`。
 - 剩余延迟主要来自 signal 前 App 激活（144–316ms）；只有预激活接管 Cmd+Tab 才可能低于 200ms，属独立功能。
 
 ## macOS 27.2 支持（7.2.7–7.2.13，已验证）
