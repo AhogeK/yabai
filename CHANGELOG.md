@@ -1,3 +1,7 @@
+## [7.2.46] - 2026-11-29
+### Fixed
+- Fast landing acts only on real application switches. `application_front_switched` also fires for transient activations and re-activations — one activation produced events for five pids on macOS 27.2 — and following the owning display moved focus on its own: a click on one display's menu bar pulled the other display's menu bar into focus. The script now checks `lsappinfo` frontmost, skips an event whose `YABAI_RECENT_PROCESS_ID` equals its own pid, and no longer focuses another display for a visible window. The log carries `pid=`, `display=`, `skip-not-front` and `skip-reactivating`
+
 ## [7.2.45] - 2026-11-27
 ### Fixed
 - Fast landing now reaches a native fullscreen application. Its window lives on a Space of its own, and `yabai -m window --focus <id>` refuses it with "could not locate window", so Cmd+Tab to a fullscreen app left the focus on the previous desktop. The script focuses the target Space instead, and a re-activation while that Space is already current is logged as `skip-fullscreen-active` rather than counted as a failed landing
