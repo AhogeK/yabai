@@ -15,6 +15,11 @@
 # is minimized. A visible window on the active display is a no-op, so a focus
 # event raised by our own landing cannot revert it.
 #
+# Acts only when the event's app is the frontmost process: the daemon reports
+# every transient activation of a switch too, and landing one of those moves
+# focus nobody asked for. A fullscreen Space keeps no special case here:
+# Cmd+Tab away from it has to land on another Space of the same display.
+#
 # Log and lock paths can be overridden for the test harness; the defaults are
 # what the installed signal uses.
 #
@@ -92,6 +97,41 @@ if [[ "$src" != "pid" ]]; then
     exit 0
 fi
 
+# log_line is shared by every branch, including the ones that stop before a
+# window is resolved.
+log_line() {  # wid space action [extra-field]
+    local extra=${4:+$4 }
+    printf '%s src=%s pid=%s wid=%s space=%s %saction=%s\n' "$now_s" "$src" "$pid" "$1" "$2" "$extra" "$3" >> "$log"
+}
+
+#
+# The signal also carries YABAI_RECENT_PROCESS_ID: the pid that was frontmost
+# before this event. Equal pids mean nothing switched — the app merely
+# re-activated, which is what clicking another display's menu bar, the Dock,
+# or the app itself does. Landing or following a display then moves focus
+# nobody asked for: measured on macOS 27.2, that is how a click on display 2's
+# menu bar pulled display 1's menu bar into focus.
+#
+recent="${YABAI_RECENT_PROCESS_ID:-}"
+if [[ -n "$recent" && "$recent" == "$pid" ]]; then
+    log_line "-" "-" skip-reactivating
+    exit 0
+fi
+
+#
+# `application_front_switched` is not one event per switch: the daemon reports
+# every transient activation too. Measured on macOS 27.2, one activation of a
+# single app produced events for five pids, only one of them frontmost. Acting
+# on the noise lands an unrelated hidden window, which pulls the focused
+# display out of a native fullscreen Space. So act only when the event's app
+# is the frontmost process right now; both `lsappinfo` calls cost ~9ms.
+#
+front_pid="$(lsappinfo info "$(lsappinfo front)" 2>/dev/null | sed -n 's/.*pid = \([0-9][0-9]*\).*/\1/p' | head -1 || true)"
+if [[ -n "$front_pid" && "$front_pid" != "$pid" ]]; then
+    log_line "-" "-" skip-not-front "front=$front_pid"
+    exit 0
+fi
+
 #
 # Resolve the target from the application: its focused window, then its first
 # standard window.
@@ -110,13 +150,8 @@ target="$(yabai -m query --windows 2>/dev/null | jq -c --argjson pid "$pid" '
 fields="$(jq -r '[.id, .space, .display, ."is-visible", ."is-minimized", ."is-native-fullscreen"] | @tsv' <<<"$target")" || exit 0
 IFS=$'\t' read -r wid space display visible minimized fullscreen <<<"$fields"
 
-log_line() {  # wid space action [extra-field]
-    local extra=${4:+$4 }
-    printf '%s src=%s wid=%s space=%s %saction=%s\n' "$now_s" "$src" "$1" "$2" "$extra" "$3" >> "$log"
-}
-
 land_window() {
-    log_line "$wid" "$space" land
+    log_line "$wid" "$space" land "display=$display"
     # A native fullscreen window lives on its own Space and cannot be reached
     # with `window --focus` (it answers "could not locate window"); focusing
     # the Space is what brings the app forward.
@@ -142,6 +177,7 @@ land_window() {
     fi
 }
 
+
 # A minimized window is never visible: restore it, then land on it.
 if [[ "$minimized" == "true" ]]; then
     log_line "$wid" "$space" deminimize
@@ -150,15 +186,13 @@ if [[ "$minimized" == "true" ]]; then
     exit 0
 fi
 
-# Visible: follow the display when the window lives on another one.
+# Visible: the system already raised the window and focused its display when
+# the app became frontmost, so there is nothing to do. Following the display
+# here moved focus on activations the user did not ask for: measured on macOS
+# 27.2, a click on one display's menu bar pulled the other display's menu bar
+# into focus.
 if [[ "$visible" == "true" ]]; then
-    active_display="$(yabai -m query --displays 2>/dev/null | jq -r '[.[] | select(."has-focus" == true) | .index][0] // empty' || true)"
-    if [[ -z "$active_display" || "$display" == "$active_display" ]]; then
-        log_line "$wid" "$space" skip-visible
-        exit 0
-    fi
-    log_line "$wid" "$space" focus-display "display=$display"
-    yabai -m display --focus "$display" >/dev/null 2>&1 || true
+    log_line "$wid" "$space" skip-visible "display=$display"
     exit 0
 fi
 
