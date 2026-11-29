@@ -6,7 +6,7 @@
 - **修复**：脚本先按 `YABAI_RECENT_PROCESS_ID` 跳过重激活（`skip-reactivating`），再用 `lsappinfo` 核对 frontmost（约 9ms，不符记 `skip-not-front`）；并移除 `display --focus`——实测 macOS 在 App 激活时已自行聚焦其显示器，旧逻辑会把另一显示器菜单栏抢过来；日志加 `pid=` / `display=`。
 - **回退**：`skip-fullscreen-hold`（显示器正显示全屏 Space 时不切走）实测挡住 Cmd+Tab 切到同显示器其他 Space 的 App，已移除。
 - **验证**：脚本测试 35/35；合成 Cmd+Tab 连按 8 次在 space 1/2 之间正常往返（每次 `land-ok`）；从显示器 1 激活显示器 3 的 Chrome，macOS 自行把焦点移到显示器 3（脚本仅 `skip-visible`）；用户实测确认菜单栏点击不再抢焦点（2026-11-29）。
-- **发布**：ai-base `295b152`（功能）/ `9385f37`（文档）/ `9ef146c`（版本）/ `8c16e75`（man）+ AI 单独提交；dev `b1425ee` / `71c6b3c` / `606b2d0` / `8ffaadb`；master `54650ad` / `a239f7e` / `664ef7d` / `1f819d6`；三支已推送。
+- **发布**：ai-base `295b152`（功能）/ `9385f37`（文档）/ `9ef146c`（版本）/ `8c16e75`（man）+ AI 单独提交；dev `b1425ee` / `71c6b3c` / `606b2d0` / `8ffaadb`；master `54650ad` / `a239f7e` / `664ef7d` / `1f819d6`；三支已推送。计划：`docs/plans/2026-11-29-switched-only-fast-landing.md`。
 
 ## Current Phase: 7.2.45 — 原生全屏落位（2026-11-27，已发布）
 - **现象**：Cmd+Tab 切不到 chiaki（全屏应用），停在原桌面；其他 App 正常。
