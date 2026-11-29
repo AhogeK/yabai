@@ -27,6 +27,7 @@ case "$*" in
     "-m query --windows") cat "$STUB_WINDOWS" ;;
     "-m query --displays") cat "$STUB_DISPLAYS" ;;
     "-m query --spaces --space") printf '{"index":%s}\n' "${STUB_ACTIVE_SPACE:-1}" ;;
+    "-m query --spaces --display "*) cat "$STUB_SPACES_DISPLAY" ;;
     "-m space --focus "*) [[ "${STUB_FAIL_SPACE:-0}" == 1 ]] && exit 1; printf '%s\n' "$*" >> "$STUB_ACTIONS" ;;
     "-m window --focus "*) printf '%s\n' "$*" >> "$STUB_ACTIONS" ;;
     "-m window --deminimize "*) printf '%s\n' "$*" >> "$STUB_ACTIONS" ;;
@@ -35,12 +36,25 @@ case "$*" in
 esac
 STUB
 chmod +x "$stub/yabai"
+
+# The script asks the window server which process is frontmost; the stub
+# defaults to the event pid so every case behaves like a real switch unless a
+# case overrides STUB_FRONT_PID.
+cat > "$stub/lsappinfo" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in
+    front) printf 'ASN:0x0-0x1:\n' ;;
+    info)  printf '    pid = %s token=[sess]\n' "${STUB_FRONT_PID:-${YABAI_PROCESS_ID:-0}}" ;;
+esac
+STUB
+chmod +x "$stub/lsappinfo"
 export PATH="$stub:$PATH"
 
 export STUB_ACTIONS="$tmp/actions"
 export STUB_WINDOW="$tmp/fixtures/window.json"
 export STUB_WINDOWS="$tmp/fixtures/windows.json"
 export STUB_DISPLAYS="$tmp/fixtures/displays.json"
+export STUB_SPACES_DISPLAY="$tmp/fixtures/spaces-display.json"
 
 pass=0
 fail=0
@@ -71,8 +85,9 @@ reset() {
     : > "$STUB_ACTIONS"
     : > "$tmp/log"
     export STUB_MODE=on STUB_ACTIVE_SPACE=1
-    unset STUB_FAIL_SPACE
+    unset STUB_FAIL_SPACE STUB_FRONT_PID YABAI_RECENT_PROCESS_ID
     displays 1 > "$STUB_DISPLAYS"
+    printf '[{"index":1,"is-visible":true,"is-native-fullscreen":false}]\n' > "$STUB_SPACES_DISPLAY"
     unset YABAI_WINDOW_ID YABAI_PROCESS_ID
 }
 
@@ -134,12 +149,13 @@ check 'pid minimized: log' 'deminimize land land-ok' "$(logged)"
 check 'pid minimized: cli actions' '-m window --deminimize 42
 -m window --focus 42' "$(cat "$STUB_ACTIONS")"
 
-# 8. App-front for a visible window on another display: follow the display.
+# 8. App-front for a visible window on another display: no action. The system
+#    focused that display when the app became frontmost.
 reset
 printf '[%s]\n' "$(window 42 3 2 true false false)" > "$STUB_WINDOWS"
 YABAI_PROCESS_ID=77 invoke
-check 'pid other display: log' 'focus-display' "$(logged)"
-check 'pid other display: cli action' '-m display --focus 2' "$(cat "$STUB_ACTIONS")"
+check 'pid other display: log' 'skip-visible' "$(logged)"
+check 'pid other display: no cli action' '' "$(cat "$STUB_ACTIONS")"
 
 # 9. App-front for a visible window on the active display: no-op.
 reset
@@ -194,6 +210,34 @@ export STUB_FAIL_SPACE=1
 YABAI_PROCESS_ID=77 invoke
 check 'pid fullscreen refused: log' 'land land-failed' "$(logged)"
 check 'pid fullscreen refused: no recorded focus' '' "$(cat "$STUB_ACTIONS")"
+
+# 16. A transient activation during a switch is not a request: when the event's
+#     app is not frontmost, nothing is landed. This is the burst that pulled a
+#     fullscreen display down when the menu bar of another display was clicked.
+reset
+printf '[%s]\n' "$(window 42 3 1 false false false 77 false)" > "$STUB_WINDOWS"
+export STUB_FRONT_PID=88
+YABAI_PROCESS_ID=77 invoke
+check 'pid not frontmost: log' 'skip-not-front' "$(logged)"
+check 'pid not frontmost: no cli action' '' "$(cat "$STUB_ACTIONS")"
+
+# 17. A hidden window is landed even while its display shows a fullscreen
+#     Space: Cmd+Tab away from a fullscreen app must still switch that display.
+reset
+printf '[%s]\n' "$(window 42 3 1 false false false 77 false)" > "$STUB_WINDOWS"
+printf '[{"index":2,"display":1,"is-visible":true,"is-native-fullscreen":true},{"index":3,"display":1,"is-visible":false,"is-native-fullscreen":false}]\n' > "$STUB_SPACES_DISPLAY"
+YABAI_PROCESS_ID=77 invoke
+check 'landing over a fullscreen display: log' 'land land-ok' "$(logged)"
+check 'landing over a fullscreen display: cli action' '-m window --focus 42' "$(cat "$STUB_ACTIONS")"
+
+# 18. An event whose recent pid equals its own is a re-activation, not a
+#     switch: clicking a menu bar or the Dock must not land anything.
+reset
+printf '[%s]\n' "$(window 42 3 1 false false false 77 false)" > "$STUB_WINDOWS"
+export YABAI_RECENT_PROCESS_ID=77
+YABAI_PROCESS_ID=77 invoke
+check 'reactivation: log' 'skip-reactivating' "$(logged)"
+check 'reactivation: no cli action' '' "$(cat "$STUB_ACTIONS")"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]
