@@ -132,16 +132,22 @@ if [[ -n "$front_pid" && "$front_pid" != "$pid" ]]; then
     exit 0
 fi
 
-#
-# Resolve the target from the application: its focused window, then its first
-# standard window.
-#
-target="$(yabai -m query --windows 2>/dev/null | jq -c --argjson pid "$pid" '
-    [.[] | select(.pid == $pid)] as $w
-    | ($w | map(select(."has-focus" == true))[0])
-      // ($w | map(select(.role == "AXWindow" and .subrole == "AXStandardWindow"))[0])
-      // $w[0]
-      // empty
+# Resolve the target from the application. `has-focus` alone is not enough:
+# we observed it still pointing at a hidden window while another window of the
+# same app was visible where the user had just clicked. Prefer a visible
+# window, then the focused display, then `has-focus`, then a standard window.
+focused_display="$(yabai -m query --displays 2>/dev/null | jq -r '[.[] | select(."has-focus" == true) | .index][0] // empty' || true)"
+focused_display="${focused_display:-0}"
+
+target="$(yabai -m query --windows 2>/dev/null | jq -c --argjson pid "$pid" --argjson focused "$focused_display" '
+    [.[] | select(.pid == $pid)]
+    | sort_by([
+        (if ."is-visible" == true then 0 else 1 end),
+        (if .display == $focused then 0 else 1 end),
+        (if ."has-focus" == true then 0 else 1 end),
+        (if .role == "AXWindow" and .subrole == "AXStandardWindow" then 0 else 1 end)
+      ])
+    | .[0] // empty
 ' || true)"
 
 [[ -n "$target" ]] || exit 0
@@ -172,6 +178,12 @@ land_window() {
     fi
     if yabai -m window --focus "$wid" >/dev/null 2>&1; then
         log_line "$wid" "$space" land-ok
+    elif [[ -n "$space" ]] && yabai -m space --focus "$space" >/dev/null 2>&1; then
+        # Chiaki's window reports is-native-fullscreen=false and an empty
+        # role, yet window --focus answers "could not locate window" while
+        # space --focus reaches it. Fall back on the Space whenever the
+        # window primitive refuses the id, not only when the flag says so.
+        log_line "$wid" "$space" land-ok-space
     else
         log_line "$wid" "$space" land-failed
     fi

@@ -29,7 +29,7 @@ case "$*" in
     "-m query --spaces --space") printf '{"index":%s}\n' "${STUB_ACTIVE_SPACE:-1}" ;;
     "-m query --spaces --display "*) cat "$STUB_SPACES_DISPLAY" ;;
     "-m space --focus "*) [[ "${STUB_FAIL_SPACE:-0}" == 1 ]] && exit 1; printf '%s\n' "$*" >> "$STUB_ACTIONS" ;;
-    "-m window --focus "*) printf '%s\n' "$*" >> "$STUB_ACTIONS" ;;
+    "-m window --focus "*) [[ "${STUB_FAIL_WINDOW:-0}" == 1 ]] && exit 1; printf '%s\n' "$*" >> "$STUB_ACTIONS" ;;
     "-m window --deminimize "*) printf '%s\n' "$*" >> "$STUB_ACTIONS" ;;
     "-m display --focus "*) printf '%s\n' "$*" >> "$STUB_ACTIONS" ;;
     *) exit 0 ;;
@@ -85,7 +85,7 @@ reset() {
     : > "$STUB_ACTIONS"
     : > "$tmp/log"
     export STUB_MODE=on STUB_ACTIVE_SPACE=1
-    unset STUB_FAIL_SPACE STUB_FRONT_PID YABAI_RECENT_PROCESS_ID
+    unset STUB_FAIL_SPACE STUB_FAIL_WINDOW STUB_FRONT_PID YABAI_RECENT_PROCESS_ID
     displays 1 > "$STUB_DISPLAYS"
     printf '[{"index":1,"is-visible":true,"is-native-fullscreen":false}]\n' > "$STUB_SPACES_DISPLAY"
     unset YABAI_WINDOW_ID YABAI_PROCESS_ID
@@ -164,7 +164,7 @@ YABAI_PROCESS_ID=77 invoke
 check 'pid visible: log' 'skip-visible' "$(logged)"
 check 'pid visible: no cli action' '' "$(cat "$STUB_ACTIONS")"
 
-# 10. App-front resolves the application's focused window first.
+# 10. App-front resolves a visible focused window before a hidden one.
 reset
 printf '[%s,%s]\n' "$(window 41 3 1 false false false)" "$(window 42 1 1 true false true)" > "$STUB_WINDOWS"
 YABAI_PROCESS_ID=77 invoke
@@ -238,6 +238,32 @@ export YABAI_RECENT_PROCESS_ID=77
 YABAI_PROCESS_ID=77 invoke
 check 'reactivation: log' 'skip-reactivating' "$(logged)"
 check 'reactivation: no cli action' '' "$(cat "$STUB_ACTIONS")"
+
+# 19. A stale has-focus on a hidden fullscreen window must not override the
+#     visible window the user just clicked (close-confirmation dialog case).
+reset
+printf '[%s,%s]\n' "$(window 42 2 1 false false true 77 true)" "$(window 43 9 1 true false false 77 false)" > "$STUB_WINDOWS"
+YABAI_PROCESS_ID=77 invoke
+check 'visible dialog over hidden fullscreen: wid' 'wid=43' "$(grep -o 'wid=[0-9]*' "$tmp/log" | head -1)"
+check 'visible dialog over hidden fullscreen: log' 'skip-visible' "$(logged)"
+check 'visible dialog over hidden fullscreen: no cli action' '' "$(cat "$STUB_ACTIONS")"
+
+# 20. Among visible windows of one app, the one on the focused display wins,
+#     even if has-focus still points at a window on another display.
+reset
+printf '[%s,%s]\n' "$(window 42 2 2 true false true 77 false)" "$(window 43 9 1 true false false 77 false)" > "$STUB_WINDOWS"
+YABAI_PROCESS_ID=77 invoke
+check 'focused display over stale has-focus: wid' 'wid=43' "$(grep -o 'wid=[0-9]*' "$tmp/log" | head -1)"
+check 'focused display over stale has-focus: no cli action' '' "$(cat "$STUB_ACTIONS")"
+
+# 21. When window --focus refuses a hidden window, focus its Space. Chiaki
+#     reports is-native-fullscreen=false yet rejects window --focus.
+reset
+printf '[%s]\n' "$(window 42 3 1 false false false 77 false)" > "$STUB_WINDOWS"
+export STUB_FAIL_WINDOW=1
+YABAI_PROCESS_ID=77 invoke
+check 'unfocusable window: log' 'land land-ok-space' "$(logged)"
+check 'unfocusable window: cli action' '-m space --focus 3' "$(cat "$STUB_ACTIONS")"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]
