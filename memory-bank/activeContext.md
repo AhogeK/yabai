@@ -18,13 +18,14 @@
 - **机器状态**：`~/.local/bin/yabai` 为 7.2.43，源码 7.2.46；7.2.44/7.2.45 无 C 改动、7.2.46 只动版本宏，修复全在脚本，无需 `make deploy`。
 - 剩余延迟主要来自 signal 前 App 激活（144–316ms）；只有预激活接管 Cmd+Tab 才可能低于 200ms，属独立功能。
 
-## 同 App 弹窗落焦回全屏（2026-12-03，7.2.47 待授权提交）
+## 同 App 弹窗落焦回全屏（2026-12-03，7.2.47 已发布）
 
 - 现象：全屏 App 关闭弹窗在别的 Space，点击弹窗却回到全屏；用户无法稳定复现，要求按证据推断修复。另两个偶发（chiaki 不落焦、`opt+shift+n` 落错窗口）可能同源，未验证。
 - 证据：只读探针抓到 WeChat pid 741 的 `has-focus=true` 仍指向隐藏窗口 431，另一窗口 15763 可见；旧解析器先取 has-focus → 落错窗口。
 - 修复：目标解析改为「可见 → 聚焦显示器 → has-focus → 标准窗口」；测试 42/42，旧解析器在新用例 4 项失败。探针 signal 与 `/tmp` 文件已清除。
 - 状态：真机未稳定复现，待用户后续确认；不要把该结论写成“已修复”。
 - **chiaki 100% 切不过去的独立证据（2026-12-03）**：chiaki pid 39954 只有一个窗口 28946，`role`/`subrole` 为空、`is-native-fullscreen=false`、`window --focus 28946` 报 `could not locate window`；`space --focus <space>` 成功且 `front=chiaki`。修复：`window --focus` 失败即回退 `space --focus`，日志 `land-ok-space`。实测脚本路径已进入 chiaki；真实 Cmd+Tab 待用户确认。
+- **发布（2026-12-03）**：ai-base `9054a1c`（功能）/ `e7e8006`（文档）/ `fe605be`（版本）/ `7b37124`（AI）/ `611ed1d`（man 清理）；dev `9996613`/`6cbad42`/`79590c6`/`46313a6`；master `8a88547`/`99eb4a1`/`18dc185`/`25df84b`。三支已推送且 local == origin；dev/master 无 AI 文件，版本一致。
 
 ## macOS 27.2 支持（7.2.7–7.2.13，已验证）
 

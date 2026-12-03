@@ -1,11 +1,12 @@
 # Progress - yabai
 
-## Current Phase: 同 App 弹窗落焦回全屏（2026-12-03，已实现修复，待用户复验）
+## Current Phase: 同 App 弹窗落焦回全屏（2026-12-03，已发布，待用户复验）
 - **现象**：全屏 App 的关闭确认弹窗出现在别的 Space；点击弹窗却落焦回全屏窗口，弹窗无法完成。用户无法稳定复现；chiaki 偶发不落焦、`opt+shift+n` 偶发落错窗口可能同源，未单独验证。
 - **证据**：只读探针抓到 WeChat pid 741 的 `has-focus=true` 仍指向隐藏窗口 431，同 App 另一窗口 15763 可见；旧解析器优先 has-focus，因此点可见窗口会被拉回隐藏/全屏窗口。
 - **修复**：目标解析改为排序「可见 → 聚焦显示器 → has-focus → 标准窗口」；`window --focus` 被拒时回退 `space --focus`（chiaki 报 `is-native-fullscreen=false` 却无法按 id 聚焦）。新增 7 项测试（旧解析器 4 项失败），脚本测试 42/42；`make` 0 warning。探针 signal 与 `/tmp` 文件已清除。
 - **状态**：实机脚本已更新；因无法稳定复现，不能写“已修复”，待用户后续遇到时确认。
 - **chiaki 独立证据**：pid 39954 的窗口 28946 只有空 role、`is-native-fullscreen=false`，`window --focus` 报 `could not locate window`，`space --focus` 成功且 `front=chiaki`；脚本路径实测 `land-ok-space`。真实 Cmd+Tab 待用户确认。
+- **发布**：ai-base `9054a1c`/`e7e8006`/`fe605be`/`7b37124`/`611ed1d`；dev `9996613`/`6cbad42`/`79590c6`/`46313a6`；master `8a88547`/`99eb4a1`/`18dc185`/`25df84b`。三支 clean、pushed、local == origin；dev/master 无 AI 文件，三支版本 7.2.47。
 
 ## Current Phase: 7.2.46 — 全屏 Space 被噪声落位顶掉（2026-11-29，已发布）
 - **现象**：显示器 1 放原生全屏，点击显示器 2 顶部菜单栏后，显示器 1 的全屏 Space 被切走、落到别的桌面。日志形态：全屏 `space=2 land-ok` 后 1 秒出现 `wid=193 space=3 land-ok`。
@@ -84,8 +85,8 @@
 
 | File | Lines | Limit |
 |---|---:|---:|
-| activeContext.md | 76 | 150 |
-| progress.md | 90 | 100 |
+| activeContext.md | 78 | 150 |
+| progress.md | 92 | 100 |
 | systemPatterns.md | 65 | 80 |
 | techContext.md | 79 | 80 |
 | projectbrief.md | 22 | 50 |
