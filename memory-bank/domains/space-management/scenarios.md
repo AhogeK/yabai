@@ -142,3 +142,26 @@ E [com.apple.windowmanagement:login] No visible space found for display: 37D8832
 3. 可见窗口一律 `skip-visible`，隐藏窗口才 `window --focus`；日志带 `pid=` 与 `display=`。
 
 **验证（2026-11-29）**：合成 Cmd+Tab 连按 8 次在 space 1/2 之间正常往返；从显示器 1 激活显示器 3 的 Chrome，macOS 自行把焦点移到显示器 3（脚本仅 `skip-visible`）；脚本测试 35/35。
+
+## S16. 点同 App 的可见窗口却落焦到另一个窗口（macOS 27.2，证据已取得、复现不稳定）
+
+**判断**：App 有多个窗口（关闭确认弹窗 / 全屏主窗 / 其它 Space 的窗口），点击 A 却落到 B；日志的 `wid` 与用户点击的窗口不一致。
+
+**根因**：`has-focus` 可能滞后，仍指向隐藏窗口；旧解析器按 `has-focus` 优先，把可见弹窗让给隐藏/全屏窗口。实测 WeChat pid 741：431 `has-focus=true` 但不可见，15763 可见。
+
+**动作**：
+1. 目标解析按「可见 → 当前聚焦显示器 → has-focus → 标准窗口」排序，不再单看 has-focus；
+2. 选中可见窗口后走 `skip-visible`，系统已能聚焦被点击的窗口，脚本不再插手；
+3. 不可稳定复现时只能按证据修复，状态写「待用户复验」，不要写「已修复」。
+
+**验证（2026-12-03）**：新增 5 项测试，旧解析器 4 项失败、新解析器 40/40；`make` 0 warning；用户遇到时再确认。
+
+## S17. chiaki 的 Cmd+Tab 100% 落不进去（macOS 27.2，已验证）
+
+**判断**：`YABAI_PROCESS_ID` 是 chiaki，日志出现 `land-failed`，窗口没有可聚焦的 role。
+
+**根因**：chiaki 的窗口（实测 pid 39954 / wid 28946）只有空 role/subrole，`is-native-fullscreen` 可能报 false，`window --focus <id>` 直接返回 `could not locate window`；只用属性位判断走哪条原语会漏掉这种窗口。
+
+**动作**：`window --focus` 被拒就回退 `space --focus <space>`，日志记 `land-ok-space`；不要仅凭 `is-native-fullscreen` 决定。
+
+**验证（2026-12-03）**：原命令 rc=1，`space --focus` rc=0 且 `front=chiaki`；脚本路径实测 `land-ok-space` 并进入 chiaki 的 Space；测试 42/42。

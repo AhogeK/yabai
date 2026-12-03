@@ -1,5 +1,12 @@
 # Progress - yabai
 
+## Current Phase: 同 App 弹窗落焦回全屏（2026-12-03，已实现修复，待用户复验）
+- **现象**：全屏 App 的关闭确认弹窗出现在别的 Space；点击弹窗却落焦回全屏窗口，弹窗无法完成。用户无法稳定复现；chiaki 偶发不落焦、`opt+shift+n` 偶发落错窗口可能同源，未单独验证。
+- **证据**：只读探针抓到 WeChat pid 741 的 `has-focus=true` 仍指向隐藏窗口 431，同 App 另一窗口 15763 可见；旧解析器优先 has-focus，因此点可见窗口会被拉回隐藏/全屏窗口。
+- **修复**：目标解析改为排序「可见 → 聚焦显示器 → has-focus → 标准窗口」；`window --focus` 被拒时回退 `space --focus`（chiaki 报 `is-native-fullscreen=false` 却无法按 id 聚焦）。新增 7 项测试（旧解析器 4 项失败），脚本测试 42/42；`make` 0 warning。探针 signal 与 `/tmp` 文件已清除。
+- **状态**：实机脚本已更新；因无法稳定复现，不能写“已修复”，待用户后续遇到时确认。
+- **chiaki 独立证据**：pid 39954 的窗口 28946 只有空 role、`is-native-fullscreen=false`，`window --focus` 报 `could not locate window`，`space --focus` 成功且 `front=chiaki`；脚本路径实测 `land-ok-space`。真实 Cmd+Tab 待用户确认。
+
 ## Current Phase: 7.2.46 — 全屏 Space 被噪声落位顶掉（2026-11-29，已发布）
 - **现象**：显示器 1 放原生全屏，点击显示器 2 顶部菜单栏后，显示器 1 的全屏 Space 被切走、落到别的桌面。日志形态：全屏 `space=2 land-ok` 后 1 秒出现 `wid=193 space=3 land-ok`。
 - **根因**：`application_front_switched` 一次切换会连发多个事件。探针实测一次 `activate` 产生 5 个 pid 的事件（702 / 83458 / 85696 / 717 / 738），只有 1 个是真正的 frontmost；脚本对每个事件都落位，噪声事件把显示器从原生全屏 Space 拉走。
@@ -31,14 +38,7 @@
 
 - Phase 7.2.42（脚本 + 双 signal）与 Cmd+Tab 回归回退已归档：见 `archive/progress-2026-11.md`。
 
-## Current Phase: 7.2.41 off recovery (2026-11-01)
-
-- **Root cause**: `fast_window_switch off` blocked the event-loop in `dock_set_auto_swoosh -> safe_exec -> wait4`; the config command never returned and native switching could not be restored.
-- **Fix**: Dock restart wait moved to a detached thread; off writes `workspaces-auto-swoosh=true` and returns immediately. Wait for Dock relaunch before expecting native Cmd+Tab.
-- **Verification**: build 0 warning; `make -C tests all` 6/6; runtime `off` validation pending user restart.
-- **Version**: 7.2.41; released/pushed; runtime off-state validation still pending.
-- **Release commits**: ai-base `d8847a3`/`04526c0`/`af7c29c`/`82f79da`/`9b07b38` + AI `0af9f9f`; dev `d0c29b9`/`139fea7`/`0465ae6`/`6501d15`/`b24ea88`; master `a87917e`/`df7d97d`/`51b5c8f`/`2a35595`/`2f8cc15`; all pushed.
-- **Runtime**: off-state validation still pending user `make deploy`/restart.
+- Phase 7.2.41 off recovery 已归档：见 `archive/progress-2026-12.md`。
 ### Phase 69: single window-focus path (2026-11-01)
 - `window --focus` already does space focus + visibility wait + exact window focus; removed redundant `space --focus` race. Manual hidden IntelliJ: 0.09–0.12s, wid 15149, space 8.
 - Real Cmd+Tab 8 samples: cmux↔IntelliJ, `latency_ms` 301–357ms, `focus_ms` 39–93ms, no failures; AXFocusedWindow=15149, target correct.
@@ -84,8 +84,8 @@
 
 | File | Lines | Limit |
 |---|---:|---:|
-| activeContext.md | 69 | 150 |
-| progress.md | 91 | 100 |
+| activeContext.md | 76 | 150 |
+| progress.md | 90 | 100 |
 | systemPatterns.md | 65 | 80 |
 | techContext.md | 79 | 80 |
 | projectbrief.md | 22 | 50 |
