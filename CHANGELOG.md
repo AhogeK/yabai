@@ -1,3 +1,8 @@
+## [7.2.47] - 2026-12-03
+### Fixed
+- Fast landing no longer pulls focus from a window the user just clicked back to another window of the same application. `has-focus` can stay set on a hidden window while a dialog or another window is visible; the target is now chosen by visible window first, then the focused display, then `has-focus`, then a standard window, so a visible window is a no-op instead of losing to a hidden one. Evidence from a passive probe: pid 741 had `has-focus=true` on hidden wid 431 while wid 15763 was visible. Not stably reproducible: treat as an evidence-backed fix pending user confirmation
+- Chiaki's fullscreen window can report `is-native-fullscreen=false` and an empty role while `window --focus` still answers "could not locate window"; Cmd+Tab to chiaki therefore never landed. The script now falls back to `space --focus` whenever `window --focus` refuses a window id, logging `land-ok-space`
+
 ## [7.2.46] - 2026-11-29
 ### Fixed
 - Fast landing acts only on real application switches. `application_front_switched` also fires for transient activations and re-activations — one activation produced events for five pids on macOS 27.2 — and following the owning display moved focus on its own: a click on one display's menu bar pulled the other display's menu bar into focus. The script now checks `lsappinfo` frontmost, skips an event whose `YABAI_RECENT_PROCESS_ID` equals its own pid, and no longer focuses another display for a visible window. The log carries `pid=`, `display=`, `skip-not-front` and `skip-reactivating`
