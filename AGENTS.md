@@ -379,6 +379,7 @@ git checkout ai-base
 - 原生全屏窗口（`is-native-fullscreen=true`，如 chiaki）可用 `yabai -m space --focus <space>`：`window --focus <id>` 会报 `could not locate window`。但 chiaki 实测该标志也会报 false 且 role 为空，因此 **不要只靠属性位**：`window --focus` 被拒时必须回退 `space --focus`（日志 `land-ok-space`）；重复事件先比对当前 Space 再记 `skip-fullscreen-active`。判据是命令结果与 `query --windows` 字段的组合，不是单一字段。
 - `application_front_switched` 一次切换会连发多个事件（实测一次 `activate` 产生 5 个 pid，仅 1 个真 frontmost），重激活也会发：消费脚本必须用 `lsappinfo front` 核对 frontmost、用 `YABAI_RECENT_PROCESS_ID` 跳过重激活。不要在脚本层做 `display --focus` 或禁止切走全屏显示器——实测分别会把另一显示器的菜单栏抢过来、挡住 Cmd+Tab（7.2.46 均已回退）；显示器与 Space 的切换由 macOS 在 App 激活时自己完成。
 - 同一 App 多窗口时 `has-focus` 可能滞后：实测它指向隐藏窗口，而用户点击的是同 App 的另一个可见窗口。消费方不能只按 has-focus 选目标；应按「可见 → 当前聚焦显示器 → has-focus → 标准窗口」排序，选中可见窗口后不动作，避免把点击弹窗的人拉回全屏/隐藏窗口。
+- 落焦失效先分层：用临时探针 signal 确认 `application_front_switched` 是否真的到达脚本。PS5Stream 调试版实测 App 成为 frontmost 但四类事件全零（daemon 早退），日志无该 pid；此时禁止在脚本层“猜修复”，应报告为 daemon 事件缺失，部署/重启需用户授权。
 
 ### R23: 运行时配置不得阻塞事件循环（Enforced）
 

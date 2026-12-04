@@ -165,3 +165,13 @@ E [com.apple.windowmanagement:login] No visible space found for display: 37D8832
 **动作**：`window --focus` 被拒就回退 `space --focus <space>`，日志记 `land-ok-space`；不要仅凭 `is-native-fullscreen` 决定。
 
 **验证（2026-12-03）**：原命令 rc=1，`space --focus` rc=0 且 `front=chiaki`；脚本路径实测 `land-ok-space` 并进入 chiaki 的 Space；测试 42/42。
+
+## S18. App 成为前台但 yabai 不发事件（macOS 27.2，已验证）
+
+**判断**：Cmd+Tab 后 `front=<app>` 变了，但 `/tmp/yabai_app_fast_land.log` 没有该 pid，Space 也没切。
+
+**排查**：临时注册四类探针 signal（front-switched / activated / launched / window-focused）写 pid 到 `/tmp`，激活目标 App，看是否收到事件；对照一个正常 App。PS5Stream 调试版（pid 67558 / wid 33092，role 空、全屏）四类全零，cmux 正常。
+
+**根因**：`src/event_loop.c` 的 `APPLICATION_FRONT_SWITCHED` handler 在 `window_manager_find_application()` 返回空时早退，事件不推送；`query --windows` 能看到窗口不等于 application 已注册。
+
+**修复（7.2.48）**：`src/event_loop.c` 的 no-application 分支不再早退静默，改为更新 focus 状态并推送 front-switched；lost-event 重放保留。部署后需手动重启 yabai 才会生效。

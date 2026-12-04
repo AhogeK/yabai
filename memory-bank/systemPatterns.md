@@ -11,6 +11,8 @@ SkyLight Observer → Callback → State Update → Client Notification
 
 - 信号语义：`application_front_switched` 一次切换连发多个事件（实测一次 `activate` 5 个 pid，仅 1 个真 frontmost），重激活也会发；消费方必须核对 frontmost 与 `YABAI_RECENT_PROCESS_ID`。不要在脚本层补显示器/Space 焦点（`display --focus` 会抢别的显示器菜单栏，`skip-fullscreen-hold` 会挡住 Cmd+Tab）——macOS 已在 App 激活时完成这些切换
 
+- 事件推送不依赖 AX application 对象已注册：前台切换即使找不到 application（`event_loop.c` 的 no-application 分支），也要更新 `front_pid`/`last_front_pid` 并推送 `application_front_switched`，否则调试构建 / 无 AXWindow role 的 App 完全无事件，脚本层无法补救（PS5Stream，7.2.48）
+
 ### Window Tree (BSP - Binary Space Partition)
 
 ```

@@ -27,6 +27,12 @@
 - **chiaki 100% 切不过去的独立证据（2026-12-03）**：chiaki pid 39954 只有一个窗口 28946，`role`/`subrole` 为空、`is-native-fullscreen=false`、`window --focus 28946` 报 `could not locate window`；`space --focus <space>` 成功且 `front=chiaki`。修复：`window --focus` 失败即回退 `space --focus`，日志 `land-ok-space`。实测脚本路径已进入 chiaki；真实 Cmd+Tab 待用户确认。
 - **发布（2026-12-03）**：ai-base `9054a1c`（功能）/ `e7e8006`（文档）/ `fe605be`（版本）/ `7b37124`（AI）/ `611ed1d`（man 清理）；dev `9996613`/`6cbad42`/`79590c6`/`46313a6`；master `8a88547`/`99eb4a1`/`18dc185`/`25df84b`。三支已推送且 local == origin；dev/master 无 AI 文件，版本一致。
 
+## PS5Stream 无法落焦（2026-12-04，7.2.48 已实现，待用户部署验证）
+
+- 现象：Cmd+Tab 到 PS5Stream 后停在原 Space（实测显示器 1 仍是 space 2，目标在 space 9），脚本日志没有该 pid 的任何行。
+- 证据：pid 67558（`.build/out/Products/Debug/PS5Stream`）、wid 33092、space 9、`is-native-fullscreen=true`、`role`/`subrole` 为空，`yabai -m query --windows --window 33092` 报 `could not locate window`。`System Events` 置 frontmost 与合成 Cmd+Tab 都使 `front=PS5Stream`，但临时探针 signal（`application_front_switched`/`application_activated`/`application_launched`/`window_focused`）全部零事件；对照 cmux 的同批事件正常。探针与 `/tmp` 文件已清除，signal 已全部移除。
+- 结论：daemon 在推送前丢了这次切换（源码 `event_loop.c:349` 在找不到 `struct application` 时直接 return），脚本根本没被调用；改脚本无法修复。已按方案 1 修改 `src/event_loop.c`：该分支现在也更新 `front_pid`/`last_front_pid`/`switch_event_time` 并推送 `application_front_switched`，lost-event 重放保留；版本 bump 7.2.48，man 日期 2026-12-04。构建 0 warning、C 测试 6/6、脚本测试 42/42；未部署、未重启 yabai（用户执行），真机效果待验证。
+
 ## macOS 27.2 支持（7.2.7–7.2.13，已验证）
 
 - 27.2 Dock `2571.1.32.402`；旧扫描越过 `__TEXT` 进入保护页导致 Dock 崩溃循环，恢复为停 yabai → 移 osax → kickstart Dock → 重启。

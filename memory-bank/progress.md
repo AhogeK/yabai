@@ -1,5 +1,11 @@
 # Progress - yabai
 
+## Current Phase: PS5Stream 无事件可达（2026-12-04，已修复待用户部署）
+- **现象**：Cmd+Tab 到 PS5Stream 不切 Space；`tail /tmp/yabai_app_fast_land.log` 无该 pid。
+- **证据**：pid 67558 / wid 33092 / space 9 / `is-native-fullscreen=true` / role 空；激活后 `front=PS5Stream`，四类探针 signal 零事件（cmux 对照正常）。
+- **结论**：`src/event_loop.c:349` 找不到 application 时早退，未推送 `application_front_switched`；脚本无事件可消费。脚本侧到此为止。
+- **修复**：`src/event_loop.c` 的 no-application 分支也更新 focus 状态并 `event_signal_push(SIGNAL_APPLICATION_FRONT_SWITCHED, NULL)`；版本 7.2.48、CHANGELOG 与 man 日期同步。构建 0 warning、C 测试 6/6、脚本测试 42/42；未提交、未部署、未重启，真机验证待用户执行 `make deploy` 并手动重启 yabai。
+
 ## Current Phase: 同 App 弹窗落焦回全屏（2026-12-03，已发布，待用户复验）
 - **现象**：全屏 App 的关闭确认弹窗出现在别的 Space；点击弹窗却落焦回全屏窗口，弹窗无法完成。用户无法稳定复现；chiaki 偶发不落焦、`opt+shift+n` 偶发落错窗口可能同源，未单独验证。
 - **证据**：只读探针抓到 WeChat pid 741 的 `has-focus=true` 仍指向隐藏窗口 431，同 App 另一窗口 15763 可见；旧解析器优先 has-focus，因此点可见窗口会被拉回隐藏/全屏窗口。
@@ -85,8 +91,8 @@
 
 | File | Lines | Limit |
 |---|---:|---:|
-| activeContext.md | 78 | 150 |
-| progress.md | 92 | 100 |
-| systemPatterns.md | 65 | 80 |
+| activeContext.md | 84 | 150 |
+| progress.md | 98 | 100 |
+| systemPatterns.md | 67 | 80 |
 | techContext.md | 79 | 80 |
 | projectbrief.md | 22 | 50 |
