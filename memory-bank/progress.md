@@ -1,5 +1,12 @@
 # Progress - yabai
 
+## Current Phase: 7.2.49 — PS5Stream 未索引 AXDialog 抢焦点（2026-12-04，待部署）
+- **现象**：PS5Stream 全屏时点退出确认弹窗，焦点回全屏大窗；yabai 查询无弹窗，System Events 显示 `AXDialog`。
+- **根因**：`application_front_switched` 到达脚本后，窗口查询只返回全屏 `AXStandardWindow`，脚本把它当目标并 `space --focus` 到其 Space，抢走弹窗焦点。
+- **修复**：全屏目标先检查 pid 的 AX subroles；出现 `AXDialog` 则 `skip-unmanaged-dialog` 退出。新增 stub 用例覆盖。
+- **验证**：脚本 44/44、C tests 6/6、临时构建 0 warning；强制 front 真机日志确认 `skip-unmanaged-dialog` 且 Space 不变。脚本已安装；二进制未部署，版本 7.2.49 未提交。
+
+
 ## Current Phase: PS5Stream 无事件可达（2026-12-04，已发布并实测确认）
 - **现象**：Cmd+Tab 到 PS5Stream 不切 Space；`tail /tmp/yabai_app_fast_land.log` 无该 pid。
 - **证据**：pid 67558 / wid 33092 / space 9 / `is-native-fullscreen=true` / role 空；激活后 `front=PS5Stream`，四类探针 signal 零事件（cmux 对照正常）。
@@ -15,13 +22,7 @@
 - **chiaki 独立证据**：pid 39954 的窗口 28946 只有空 role、`is-native-fullscreen=false`，`window --focus` 报 `could not locate window`，`space --focus` 成功且 `front=chiaki`；脚本路径实测 `land-ok-space`。真实 Cmd+Tab 待用户确认。
 - **发布**：ai-base `9054a1c`/`e7e8006`/`fe605be`/`7b37124`/`611ed1d`；dev `9996613`/`6cbad42`/`79590c6`/`46313a6`；master `8a88547`/`99eb4a1`/`18dc185`/`25df84b`。三支 clean、pushed、local == origin；dev/master 无 AI 文件，三支版本 7.2.47。
 
-## Current Phase: 7.2.46 — 全屏 Space 被噪声落位顶掉（2026-11-29，已发布）
-- **现象**：显示器 1 放原生全屏，点击显示器 2 顶部菜单栏后，显示器 1 的全屏 Space 被切走、落到别的桌面。日志形态：全屏 `space=2 land-ok` 后 1 秒出现 `wid=193 space=3 land-ok`。
-- **根因**：`application_front_switched` 一次切换会连发多个事件。探针实测一次 `activate` 产生 5 个 pid 的事件（702 / 83458 / 85696 / 717 / 738），只有 1 个是真正的 frontmost；脚本对每个事件都落位，噪声事件把显示器从原生全屏 Space 拉走。
-- **修复**：脚本先按 `YABAI_RECENT_PROCESS_ID` 跳过重激活（`skip-reactivating`），再用 `lsappinfo` 核对 frontmost（约 9ms，不符记 `skip-not-front`）；并移除 `display --focus`——实测 macOS 在 App 激活时已自行聚焦其显示器，旧逻辑会把另一显示器菜单栏抢过来；日志加 `pid=` / `display=`。
-- **回退**：`skip-fullscreen-hold`（显示器正显示全屏 Space 时不切走）实测挡住 Cmd+Tab 切到同显示器其他 Space 的 App，已移除。
-- **验证**：脚本测试 35/35；合成 Cmd+Tab 连按 8 次在 space 1/2 之间正常往返（每次 `land-ok`）；从显示器 1 激活显示器 3 的 Chrome，macOS 自行把焦点移到显示器 3（脚本仅 `skip-visible`）；用户实测确认菜单栏点击不再抢焦点（2026-11-29）。
-- **发布**：ai-base `295b152`（功能）/ `9385f37`（文档）/ `9ef146c`（版本）/ `8c16e75`（man）+ AI 单独提交；dev `b1425ee` / `71c6b3c` / `606b2d0` / `8ffaadb`；master `54650ad` / `a239f7e` / `664ef7d` / `1f819d6`；三支已推送。计划：`docs/plans/2026-11-29-switched-only-fast-landing.md`。
+- Phase 7.2.46（2026-11-29）已归档：见 `archive/progress-2026-12.md`。
 
 ## Current Phase: 7.2.45 — 原生全屏落位（2026-11-27，已发布）
 - **现象**：Cmd+Tab 切不到 chiaki（全屏应用），停在原桌面；其他 App 正常。
@@ -92,8 +93,8 @@
 
 | File | Lines | Limit |
 |---|---:|---:|
-| activeContext.md | 84 | 150 |
-| progress.md | 99 | 100 |
+| activeContext.md | 90 | 150 |
+| progress.md | 98 | 100 |
 | systemPatterns.md | 67 | 80 |
 | techContext.md | 79 | 80 |
 | projectbrief.md | 22 | 50 |

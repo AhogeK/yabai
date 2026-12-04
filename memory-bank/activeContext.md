@@ -33,6 +33,17 @@
 - 证据：pid 67558（`.build/out/Products/Debug/PS5Stream`）、wid 33092、space 9、`is-native-fullscreen=true`、`role`/`subrole` 为空，`yabai -m query --windows --window 33092` 报 `could not locate window`。`System Events` 置 frontmost 与合成 Cmd+Tab 都使 `front=PS5Stream`，但临时探针 signal（`application_front_switched`/`application_activated`/`application_launched`/`window_focused`）全部零事件；对照 cmux 的同批事件正常。探针与 `/tmp` 文件已清除，signal 已全部移除。
 - 结论：daemon 在推送前丢了这次切换（源码 `event_loop.c:349` 在找不到 `struct application` 时直接 return），脚本根本没被调用；改脚本无法修复。已按方案 1 修改 `src/event_loop.c`：该分支现在也更新 `front_pid`/`last_front_pid`/`switch_event_time` 并推送 `application_front_switched`，lost-event 重放保留；版本 bump 7.2.48，man 日期 2026-12-04。构建 0 warning、C 测试 6/6、脚本测试 42/42；用户 `make deploy` 并手动重启后实测确认修复。ai-base `3d1587a`（功能）/ `0b5e568`（版本）/ `a9144c3`（AI）；dev `8714ced`/`0c214d4`；master `239787c`/`7daadf8`。
 
+## PS5Stream 弹窗被全屏窗抢焦点（2026-12-04，7.2.49 待部署）
+- 现象：PS5Stream 全屏时点退出确认弹窗，焦点被脚本拉回全屏 Space；脚本日志为 `pid=26134 wid=1299 space=2 fullscreen=1 action=land-ok`，而 System Events 同时看到 `AXWindow, AXDialog`，yabai 查询只有 wid 1299 的 `AXStandardWindow`/`is-native-fullscreen=true`。
+- 修复：`examples/app_fast_land.sh` 在目标为全屏时检查该 pid 的 AX 子角色；含 `AXDialog` 则记 `skip-unmanaged-dialog` 并退出，不切换 Space。只读探针（6 类 signal）与临时 helper 已删除。
+- 验证：脚本 stub 增加 `osascript` 与 AXDialog 用例，44/44；C tests 6/6；`make BUILD_PATH=/tmp/yabai-7.2.49-build` 0 warning；用强制 front stub 真机复现时日志 `skip-unmanaged-dialog`、Space 保持 6。安装脚本已更新到 `~/.config/yabai/app_fast_land.sh`；源码版本 7.2.49，未部署新二进制、未提交。
+
+## 原生窗口拖动失效（2026-12-04，重启后恢复，根因未定位）
+- 现象：无修饰键拖动非 Finder 窗口失效；Finder 可拖。用户 11:16 停过 yabai，但停止期间复测仍失败，不能把 daemon 停止当根因。
+- 取证：7.2.48 未改鼠标处理；HID 修饰键全 0、无第三方 event tap；WindowServer tags/transform 正常，未见 yabai 代理窗口；Dock `workspaces-auto-swoosh` 与 drag-state 原地清理均无效。
+- 处置：清掉探针与临时文件，把 `workspaces-auto-swoosh` 恢复原值 `0` 并通知 Dock；用户 12:01 重启且开启 yabai 后全部正常。
+- 状态：重启恢复但无法保证后续不复现；不要写成已定位/已修复，复发时按系统会话状态取证，勿反复做表层 GUI 试探。
+
 ## macOS 27.2 支持（7.2.7–7.2.13，已验证）
 
 - 27.2 Dock `2571.1.32.402`；旧扫描越过 `__TEXT` 进入保护页导致 Dock 崩溃循环，恢复为停 yabai → 移 osax → kickstart Dock → 重启。
