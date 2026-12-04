@@ -1,3 +1,7 @@
+## [7.2.49] - 2026-12-04
+### Fixed
+- Fast landing no longer steals focus from a native dialog that yabai does not index. PS5Stream showed an `AXDialog` next to its fullscreen window while the window query listed only the fullscreen window; clicking the dialog emitted `application_front_switched` and the script focused the fullscreen Space instead. When the chosen target is fullscreen and the app has an `AXDialog`, the script now leaves focus alone and logs `skip-unmanaged-dialog`
+
 ## [7.2.48] - 2026-12-04
 ### Fixed
 - `application_front_switched` is now emitted even when the incoming application has no AX application object. A debug build of PS5Stream became frontmost but produced no signal at all, so signal-driven focus scripts never ran and Cmd+Tab stayed on the previous Space. The daemon now records the real `front_pid`/`last_front_pid` and pushes the signal in that path too; the lost-front-switch replay remains for late registration
