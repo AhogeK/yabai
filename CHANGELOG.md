@@ -1,3 +1,7 @@
+## [7.2.48] - 2026-12-04
+### Fixed
+- `application_front_switched` is now emitted even when the incoming application has no AX application object. A debug build of PS5Stream became frontmost but produced no signal at all, so signal-driven focus scripts never ran and Cmd+Tab stayed on the previous Space. The daemon now records the real `front_pid`/`last_front_pid` and pushes the signal in that path too; the lost-front-switch replay remains for late registration
+
 ## [7.2.47] - 2026-12-03
 ### Fixed
 - Fast landing no longer pulls focus from a window the user just clicked back to another window of the same application. `has-focus` can stay set on a hidden window while a dialog or another window is visible; the target is now chosen by visible window first, then the focused display, then `has-focus`, then a standard window, so a visible window is a no-op instead of losing to a hidden one. Evidence from a passive probe: pid 741 had `has-focus=true` on hidden wid 431 while wid 15763 was visible. Not stably reproducible: treat as an evidence-backed fix pending user confirmation
