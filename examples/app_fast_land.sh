@@ -155,6 +155,17 @@ target="$(yabai -m query --windows 2>/dev/null | jq -c --argjson pid "$pid" --ar
 # One jq call for all fields: a process per field costs ~4.6ms each.
 fields="$(jq -r '[.id, .space, .display, ."is-visible", ."is-minimized", ."is-native-fullscreen"] | @tsv' <<<"$target")" || exit 0
 IFS=$'\t' read -r wid space display visible minimized fullscreen <<<"$fields"
+# A native dialog can exist only in the AX tree, while yabai indexes just the
+# application's fullscreen window. Landing on that window would steal focus
+# from the dialog the user clicked. Check only the fullscreen case: an
+# `AXDialog` there means the click belongs to the dialog, not the Space.
+if [[ "$fullscreen" == "true" ]]; then
+    ax_subroles="$(osascript -e 'tell application "System Events" to tell (first process whose unix id is '"$pid"') to get subrole of every window' 2>/dev/null || true)"
+    if [[ "$ax_subroles" == *AXDialog* ]]; then
+        log_line "$wid" "$space" skip-unmanaged-dialog
+        exit 0
+    fi
+fi
 
 land_window() {
     log_line "$wid" "$space" land "display=$display"

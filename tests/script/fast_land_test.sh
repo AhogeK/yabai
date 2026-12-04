@@ -48,6 +48,14 @@ case "$1" in
 esac
 STUB
 chmod +x "$stub/lsappinfo"
+
+# The script checks for an AX dialog that yabai did not index. Tests opt in
+# through STUB_AX_SUBROLES; the default is an empty AX window list.
+cat > "$stub/osascript" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "${STUB_AX_SUBROLES:-}"
+STUB
+chmod +x "$stub/osascript"
 export PATH="$stub:$PATH"
 
 export STUB_ACTIONS="$tmp/actions"
@@ -85,7 +93,7 @@ reset() {
     : > "$STUB_ACTIONS"
     : > "$tmp/log"
     export STUB_MODE=on STUB_ACTIVE_SPACE=1
-    unset STUB_FAIL_SPACE STUB_FAIL_WINDOW STUB_FRONT_PID YABAI_RECENT_PROCESS_ID
+    unset STUB_FAIL_SPACE STUB_FAIL_WINDOW STUB_FRONT_PID STUB_AX_SUBROLES YABAI_RECENT_PROCESS_ID
     displays 1 > "$STUB_DISPLAYS"
     printf '[{"index":1,"is-visible":true,"is-native-fullscreen":false}]\n' > "$STUB_SPACES_DISPLAY"
     unset YABAI_WINDOW_ID YABAI_PROCESS_ID
@@ -256,7 +264,17 @@ YABAI_PROCESS_ID=77 invoke
 check 'focused display over stale has-focus: wid' 'wid=43' "$(grep -o 'wid=[0-9]*' "$tmp/log" | head -1)"
 check 'focused display over stale has-focus: no cli action' '' "$(cat "$STUB_ACTIONS")"
 
-# 21. When window --focus refuses a hidden window, focus its Space. Chiaki
+# 21. A native dialog can be present only in the AX tree while yabai indexes
+#     the app's fullscreen window. Clicking that dialog must not pull focus
+#     back to the fullscreen Space.
+reset
+printf '[%s]\n' "$(window 42 2 1 false false false 77 true)" > "$STUB_WINDOWS"
+export STUB_AX_SUBROLES=AXDialog
+YABAI_PROCESS_ID=77 invoke
+check 'unmanaged dialog: log' 'skip-unmanaged-dialog' "$(logged)"
+check 'unmanaged dialog: no cli action' '' "$(cat "$STUB_ACTIONS")"
+
+# 22. When window --focus refuses a hidden window, focus its Space. Chiaki
 #     reports is-native-fullscreen=false yet rejects window --focus.
 reset
 printf '[%s]\n' "$(window 42 3 1 false false false 77 false)" > "$STUB_WINDOWS"
