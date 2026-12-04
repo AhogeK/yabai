@@ -352,7 +352,16 @@ static EVENT_HANDLER(APPLICATION_FRONT_SWITCHED)
     struct application *application = window_manager_find_application(&g_window_manager, process->pid);
 
     if (!application) {
+        // An application can become frontmost without an AX application object
+        // (observed with a debug build whose window has no AXWindow role).
+        // Keep the focus state truthful and still notify signal consumers;
+        // they can decide whether to act on the pid. The lost event below
+        // still replays this switch if the application registers later.
         window_manager_add_lost_front_switched_event(&g_window_manager, process->pid);
+        g_process_manager.switch_event_time = GetCurrentEventTime();
+        g_process_manager.last_front_pid = g_process_manager.front_pid;
+        g_process_manager.front_pid = process->pid;
+        event_signal_push(SIGNAL_APPLICATION_FRONT_SWITCHED, NULL);
         return;
     }
 
